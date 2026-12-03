@@ -1,0 +1,171 @@
+# Builds SIP Tester for Linux, Windows and macOS and publishes a GitHub
+# release whenever a version tag is pushed:
+#
+#   git tag v1.0.0 && git push origin v1.0.0
+#
+# A tag with a hyphen (v1.0.0-rc1) is published as a pre-release.
+# It can also be started by hand (Actions → Release → Run workflow) to check
+# that everything still builds; a manual run uploads the files as workflow
+# artifacts but does not create a release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+# One release run per tag; a second push of the same tag waits for the first.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('dev-{0}', github.sha) }}
+
+jobs:
+  linux-windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev \
+            gcc-mingw-w64-x86-64 ffmpeg openssl
+
+      # A release is only published if the tests pass.
+      # -short skips the one test that needs the public internet (live STUN servers).
+      - name: Test
+        run: make test TESTFLAGS=-short
+
+      - name: Build
+        run: |
+          make build windows VERSION="$VERSION"
+          mkdir pkg
+          cp README.md LICENSE pkg/
+          cp dist/siptester-linux-amd64 dist/SIPTester-windows-amd64.exe pkg/
+          cd pkg
+          tar czf "../dist/SIPTester-$VERSION-linux-amd64.tar.gz" siptester-linux-amd64 README.md LICENSE
+          zip "../dist/SIPTester-$VERSION-windows-amd64.zip" SIPTester-windows-amd64.exe README.md LICENSE
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-windows
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, amd64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build app bundle
+        run: |
+          make macos-app GOARCH=${{ matrix.arch }} VERSION="$VERSION"
+          # Ad-hoc signature: not a developer identity, but Apple Silicon
+          # refuses to start an app bundle that has no signature at all.
+          codesign --force --deep --sign - "dist/SIP Tester.app"
+          cd dist
+          # ditto keeps the bundle structure and permissions intact.
+          ditto -c -k --keepParent "SIP Tester.app" "SIPTester-$VERSION-macos-${{ matrix.arch }}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [linux-windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write      # create the release
+      id-token: write      # build provenance
+      attestations: write  # build provenance
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      # Release notes come from the tag's own message:
+      #   git tag -a v1.2.0        (opens an editor; first line = title, rest = notes)
+      # A tag without a message just gets the automatic change list.
+      - name: Notes from the tag message
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          # The checkout does not keep the tag's message; fetch the tag itself.
+          git fetch --force --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
+          : > tag-notes.md
+          if [ "$(git cat-file -t "refs/tags/$TAG")" = "tag" ]; then
+            git for-each-ref "refs/tags/$TAG" --format='%(contents:subject)' > tag-subject.txt
+            git for-each-ref "refs/tags/$TAG" --format='%(contents:body)' > tag-notes.md
+          fi
+          echo "--- tag title:"; cat tag-subject.txt 2>/dev/null || true
+          echo "--- tag notes:"; cat tag-notes.md
+
+      # SHA256SUMS.txt lets anyone check a download:  sha256sum -c SHA256SUMS.txt
+      - name: Checksums
+        run: |
+          cd artifacts
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      # Signed statement that these exact files were built by this workflow
+      # from this commit (verify with: gh attestation verify <file> --repo <owner>/<repo>).
+      # Not available on private repositories of free accounts, so it must not block the release.
+      - name: Build provenance
+        uses: actions/attest-build-provenance@v2
+        continue-on-error: true
+        with:
+          subject-path: artifacts/*
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          flags=""
+          case "$TAG" in *-*) flags="--prerelease" ;; esac
+          title="SIP Tester $TAG"
+          # A one-line tag message that is more than just the version becomes part of the title.
+          if [ -s tag-subject.txt ]; then
+            subject="$(cat tag-subject.txt)"
+            case "$subject" in "$TAG"|"${TAG#v}"|"") ;; *) title="SIP Tester $TAG — $subject" ;; esac
+          fi
+          {
+            if [ -s tag-notes.md ] && grep -q '[^[:space:]]' tag-notes.md; then
+              cat tag-notes.md
+              echo
+            fi
+            echo "## Checksums (SHA-256)"
+            echo '```'
+            cat artifacts/SHA256SUMS.txt
+            echo '```'
+            echo
+            echo "The macOS apps are not signed with an Apple developer identity: on first start, right-click the app and choose Open."
+          } > notes.md
+          gh release create "$TAG" artifacts/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$title" \
+            --notes-file notes.md --generate-notes $flags

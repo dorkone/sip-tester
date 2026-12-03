@@ -1,0 +1,38 @@
+# Runs the tests and both builds on every push and pull request, so a
+# problem shows up before a release tag is pushed.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev \
+            gcc-mingw-w64-x86-64 ffmpeg openssl
+      - name: Lint
+        run: make lint
+      - name: Vulnerability scan
+        run: make vuln
+      # The race detector catches unsynchronised access between goroutines.
+      - name: Test
+        run: make test TESTFLAGS="-short -race"
+      - name: Build Linux and Windows
+        run: make build windows

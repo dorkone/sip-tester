@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+<title id="title">SIP Trace icon</title><desc id="desc">Flat telephone handset with alternating request and response arrows. Charcoal, burnt orange and ivory palette.</desc>
+<path fill="#252420" d="M116 24H350Q366 24 378 36L476 134Q488 146 488 162V396Q488 488 396 488H116Q24 488 24 396V116Q24 24 116 24Z"/>
+<path fill="#EB733D" d="M145 103C136 94 122 93 112 101L91 119C79 129 75 145 79 161C107 286 206 385 331 413C347 417 363 413 373 401L391 380C399 370 398 356 389 347L349 308C340 299 326 297 316 305L288 327C239 303 201 265 177 216L199 188C207 178 205 164 196 155Z"/>
+<g fill="none" stroke="#777164" stroke-width="10" stroke-linecap="round"><path d="M254 112V276M414 112V276"/></g>
+<g fill="none" stroke="#FFF1D6" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"><path d="M254 140H409M388 119L410 140L388 161"/><path d="M414 196H259M280 175L258 196L280 217"/><path d="M254 252H409M388 231L410 252L388 273"/></g>
+<g fill="#EB733D"><circle cx="254" cy="140" r="11"/><circle cx="414" cy="196" r="11"/><circle cx="254" cy="252" r="11"/></g>
+</svg>

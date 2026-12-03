@@ -1,0 +1,25 @@
+#!/bin/sh
+# Minimal pkg-config stand-in, used only by the no-root build setup
+# (see "make setup-noroot" and the README). It answers the questions the GUI
+# libraries ask with the paths of the privately unpacked development files.
+R="${SIPDEV:-$HOME/.local/sipdev}"
+mode=""; libs=""
+for a in "$@"; do
+  case "$a" in
+    --cflags) mode="$mode c";;
+    --libs) mode="$mode l";;
+    --*) ;;
+    gl) libs="$libs -lGL";;
+    egl) libs="$libs -lEGL";;
+    x11) libs="$libs -lX11";;
+    xkbcommon) libs="$libs -lxkbcommon";;
+    wayland-client) libs="$libs -lwayland-client";;
+    wayland-cursor) libs="$libs -lwayland-cursor";;
+    wayland-egl) libs="$libs -lwayland-egl";;
+    *) libs="$libs -l$a";;
+  esac
+done
+out=""
+case "$mode" in *c*) out="$out -I$R/sysroot/usr/include";; esac
+case "$mode" in *l*) out="$out -L$R/lib$libs";; esac
+echo $out
