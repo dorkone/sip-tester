@@ -156,7 +156,9 @@ func startPeerOn(t *testing.T, network string) *fakePeer {
 			_ = tx.Respond(res)
 			return
 		}
+		p.mu.Lock() // several calls can arrive at once (batch test)
 		p.invites++
+		p.mu.Unlock()
 		user := req.Recipient.User
 		switch {
 		case strings.HasSuffix(user, "486"):

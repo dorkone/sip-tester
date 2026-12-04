@@ -29,8 +29,8 @@ jobs:
   linux-windows:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
@@ -55,7 +55,7 @@ jobs:
           tar czf "../dist/SIPTester-$VERSION-linux-amd64.tar.gz" siptester-linux-amd64 README.md LICENSE
           zip "../dist/SIPTester-$VERSION-windows-amd64.zip" SIPTester-windows-amd64.exe README.md LICENSE
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-windows
           path: |
@@ -70,8 +70,8 @@ jobs:
       matrix:
         arch: [arm64, amd64]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
@@ -85,7 +85,7 @@ jobs:
           # ditto keeps the bundle structure and permissions intact.
           ditto -c -k --keepParent "SIP Tester.app" "SIPTester-$VERSION-macos-${{ matrix.arch }}.zip"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos-${{ matrix.arch }}
           path: dist/*.zip
@@ -100,9 +100,9 @@ jobs:
       id-token: write      # build provenance
       attestations: write  # build provenance
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
@@ -135,7 +135,7 @@ jobs:
       # from this commit (verify with: gh attestation verify <file> --repo <owner>/<repo>).
       # Not available on private repositories of free accounts, so it must not block the release.
       - name: Build provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         continue-on-error: true
         with:
           subject-path: artifacts/*
